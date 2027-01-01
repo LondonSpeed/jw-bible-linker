@@ -1,4 +1,4 @@
-// JW Bible Linker 0.7.5
+// JW Bible Linker 0.7.6
 const modules = {
 "./books": function(module, exports, load) {
 const LANGUAGES = [
