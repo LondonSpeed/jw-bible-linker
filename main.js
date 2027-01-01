@@ -1,4 +1,4 @@
-// JW Bible Linker 0.7.0
+// JW Bible Linker 0.7.5
 const modules = {
 "./books": function(module, exports, load) {
 const LANGUAGES = [
@@ -609,7 +609,7 @@ function findRefs(text, index) {
             }
         }
         let inherited = false;
-        if (!book && prevBook && /^\s*;\s*$/.test(t.slice(prevEnd, m.index))) {
+        if (!book && prevBook && /^\s*;\s*$/.test(text.slice(prevEnd, m.index))) {
             book = prevBook;
             inherited = true;
         }
