@@ -2,7 +2,6 @@ import { BOOK_NAMES, CHAPTERS } from "./books";
 import type { LangId } from "./books";
 
 export interface LinkSettings {
-	linkType: "app" | "web"; // jwlibrary:// deep link (old) or https://www.jw.org/finder link (what JW Library itself shares)
 	bibleEdition: string; // "pub" code in web Bible links, e.g. "nwtsty" (study edition); empty = leave it out
 	jwLocale: string; // wtlocale code JW Library should open the verse in
 	customLocale: string; // used when jwLocale === "custom"
@@ -74,13 +73,37 @@ export class BookIndex {
 	}
 }
 
+/** Mask frontmatter and fenced code while retaining offsets. */
+function maskCodeBlocks(text: string): string {
+	let frontmatter = false;
+	let fence = "";
+	return text.split("\n").map((line, i) => {
+		const blank = () => line.replace(/[^\n]/g, " ");
+		if (i === 0 && /^---\s*$/.test(line)) {
+			frontmatter = true;
+			return blank();
+		}
+		if (frontmatter) {
+			if (/^(?:---|\.\.\.)\s*$/.test(line)) frontmatter = false;
+			return blank();
+		}
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) {
+			if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = "";
+			return blank();
+		}
+		if (marker) {
+			fence = marker;
+			return blank();
+		}
+		return line;
+	}).join("\n");
+}
+
 /** Replace spans we must not touch (code, links, wikilinks, URLs, frontmatter) with spaces of equal length. */
 export function maskProtected(text: string): string {
 	const blank = (m: string) => m.replace(/[^\n]/g, " ");
-	return text
-		.replace(/^---\n[\s\S]*?\n---(?=\n|$)/, blank)
-		.replace(/```[\s\S]*?```/g, blank)
-		.replace(/~~~[\s\S]*?~~~/g, blank)
+	return maskCodeBlocks(text)
 		.replace(/`[^`\n]*`/g, blank)
 		.replace(/\[\[[^\]]*\]\]/g, blank)
 		.replace(/\[[^\]]*\]\([^)]*\)/g, blank)
@@ -114,7 +137,7 @@ export function findRefs(text: string, index: BookIndex): FoundRef[] {
 			}
 		}
 		let inherited = false;
-		if (!book && prevBook && /^\s*;\s*$/.test(t.slice(prevEnd, m.index))) {
+		if (!book && prevBook && /^\s*;\s*$/.test(text.slice(prevEnd, m.index))) {
 			book = prevBook;
 			inherited = true;
 		}
@@ -205,7 +228,7 @@ export function buildUrl(r: { book: number; chapter: number; verse: number; endV
 	let code = pad(r.book, 2) + pad(r.chapter, 3) + pad(r.verse, 3);
 	if (r.endVerse) code += "-" + pad(r.book, 2) + pad(r.chapter, 3) + pad(r.endVerse, 3);
 	const loc = localeOf(s);
-	return s.linkType === "app" ? `jwlibrary:///finder?bible=${code}&wtlocale=${loc}` : webBibleUrl(code, loc, s.bibleEdition ?? "");
+	return webBibleUrl(code, loc, s.bibleEdition ?? "");
 }
 
 /**
@@ -231,6 +254,71 @@ export function convertAppLinks(text: string, s: LinkSettings): { text: string; 
 		return whole; // something we do not know: leave untouched
 	});
 	return { text: out, count };
+}
+
+/** Update supported JW links and link references that were previously missed. */
+export function updateNoteLinks(text: string, index: BookIndex, s: LinkSettings): {
+	text: string; converted: number; added: number;
+} {
+	// Protect code and frontmatter while allowing Markdown link targets to be inspected.
+	const blank = (m: string) => m.replace(/[^\n]/g, " ");
+	const visible = maskCodeBlocks(text)
+		.replace(/`[^`\n]*`/g, blank);
+	let converted = 0;
+	let result = text.replace(/(?<!!)\[([^\]\n]*)\]\(([^\s()]+)\)/g, (whole, label: string, target: string, offset: number) => {
+		if (visible.slice(offset, offset + whole.length) !== whole) return whole;
+		let url: URL;
+		try { url = new URL(target); } catch { return whole; }
+		const app = url.protocol === "jwlibrary:" && !url.host && url.pathname === "/finder";
+		const web = url.protocol === "https:" && /^(?:www\.)?jw\.org$/i.test(url.hostname) && url.pathname === "/finder";
+		if (!app && !web) return whole;
+		const bible = url.searchParams.get("bible");
+		const pub = url.searchParams.get("pub");
+		const issue = url.searchParams.get("issue");
+		const validBible = !!bible && /^\d{8}(?:-\d{8})?$/.test(bible) &&
+			+bible.slice(0, 2) >= 1 && +bible.slice(0, 2) <= 66 &&
+			+bible.slice(2, 5) >= 1 && +bible.slice(2, 5) <= CHAPTERS[+bible.slice(0, 2) - 1] &&
+			+bible.slice(5, 8) >= 1;
+		const validIssue = !!pub && /^[a-z]+$/i.test(pub) && !!issue && /^\d{6,8}$/.test(issue);
+		if (!validBible && !validIssue) return whole;
+		// Keep link-specific parameters, including language and paragraph targets.
+		const params = new URLSearchParams(url.search);
+		if (!params.get("wtlocale")) params.set("wtlocale", decodeURIComponent(localeOf(s)));
+		if (!params.has("prefer")) params.set("prefer", "lang");
+		if (!params.has("srcid")) params.set("srcid", "jwlshare");
+		if (validBible && !params.has("pub") && s.bibleEdition.trim()) params.set("pub", s.bibleEdition.trim());
+		const next = "https://www.jw.org/finder?" + params.toString() + url.hash;
+		if (next === target) return whole;
+		converted++;
+		return `[${label}](${next})`;
+	});
+
+	const linked = linkAll(result, index, s);
+	result = linked.text;
+	let added = linked.count;
+	// Existing linked verses can be followed by an unlinked continuation.
+	// Work line by line so the tail helpers cannot cross note boundaries.
+	const visibleLines = maskCodeBlocks(result).split("\n");
+	result = result.split("\n").map((line, lineNo) => {
+		if (!visibleLines[lineNo].trim() && line.trim()) return line;
+		const candidates = /(?:;\s*\d{1,3}:\d{1,3}(?:[-–]\d{1,3})?|,\s?\d{1,3}(?:[-–]\d{1,3})?)(?=\s|[,.;!?]|$)/g;
+		for (;;) {
+			const m = candidates.exec(maskProtected(line));
+			if (!m) break;
+			const end = m.index + m[0].length;
+			const before = line.slice(0, end);
+			const inherited = findInheritedTail(before);
+			const edit = inherited
+				? { start: inherited.start, end: inherited.end, insert: toMarkdown(inherited, s) }
+				: findVerseTail(before);
+			if (!edit) continue;
+			line = line.slice(0, edit.start) + edit.insert + line.slice(edit.end);
+			candidates.lastIndex = edit.start + edit.insert.length;
+			added++;
+		}
+		return line;
+	}).join("\n");
+	return { text: result, converted, added };
 }
 
 function bookLabel(book: number, s: LinkSettings, typed: string): string {
@@ -328,9 +416,7 @@ export function pubCode(r: PubRef): string {
 export function pubUrl(r: PubRef, s: LinkSettings): string {
 	const loc = localeOf(s);
 	const pub = pubCode(r);
-	return s.linkType === "app"
-		? `jwlibrary:///finder?wtlocale=${loc}&pub=${pub}&issue=${r.issue}`
-		: `https://www.jw.org/finder?srcid=jwlshare&wtlocale=${loc}&prefer=lang&pub=${pub}&issue=${r.issue}`;
+	return `https://www.jw.org/finder?srcid=jwlshare&wtlocale=${loc}&prefer=lang&pub=${pub}&issue=${r.issue}`;
 }
 
 export const pubToMarkdown = (r: PubRef, s: LinkSettings): string => `[${r.text}](${pubUrl(r, s)})`;

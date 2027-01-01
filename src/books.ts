@@ -1,40 +1,94 @@
-// Bible book names per language. Index 0 = Genesis ... 65 = Revelation (JW book numbers 1-66).
-// Each entry is a comma-separated alias list. The FIRST alias is the full name, the SECOND (if any) the short name.
-// Generated from the Beroia app (et/en) plus ru/fi/de. Aliases are matched ignoring case, dots, spaces and diacritics.
-
 export type LangId = "et" | "en" | "ru" | "fi" | "de";
-
-export const LANGUAGES: { id: LangId; label: string }[] = [
-  { id: "et", label: "Eesti" },
-  { id: "en", label: "English" },
-  { id: "ru", label: "Русский" },
-  { id: "fi", label: "Suomi" },
-  { id: "de", label: "Deutsch" },
+export const LANGUAGES: {id: LangId; label: string}[] = [
+  {
+    "id": "et",
+    "label": "Eesti"
+  },
+  {
+    "id": "en",
+    "label": "English"
+  },
+  {
+    "id": "ru",
+    "label": "Русский"
+  },
+  {
+    "id": "fi",
+    "label": "Suomi"
+  },
+  {
+    "id": "de",
+    "label": "Deutsch"
+  }
 ];
-
-// wtlocale codes JW Library understands. ST/E/U/FI/L/X are verified in the Beroia app;
-// the rest are commonly used codes - use the "custom code" setting if one does not work for you.
-export const JW_LOCALES: { code: string; label: string }[] = [
-  { code: "ST", label: "Eesti" },
-  { code: "E", label: "English" },
-  { code: "U", label: "Русский" },
-  { code: "FI", label: "Suomi" },
-  { code: "L", label: "Lietuvių" },
-  { code: "X", label: "Deutsch" },
-  { code: "S", label: "Español" },
-  { code: "F", label: "Français" },
-  { code: "I", label: "Italiano" },
-  { code: "T", label: "Português" },
-  { code: "P", label: "Polski" },
-  { code: "O", label: "Nederlands" },
-  { code: "Z", label: "Svenska" },
-  { code: "D", label: "Dansk" },
-  { code: "N", label: "Norsk" },
-  { code: "K", label: "Українська" },
+export const JW_LOCALES = [
+  {
+    "code": "ST",
+    "label": "Eesti"
+  },
+  {
+    "code": "E",
+    "label": "English"
+  },
+  {
+    "code": "U",
+    "label": "Русский"
+  },
+  {
+    "code": "FI",
+    "label": "Suomi"
+  },
+  {
+    "code": "L",
+    "label": "Lietuvių"
+  },
+  {
+    "code": "X",
+    "label": "Deutsch"
+  },
+  {
+    "code": "S",
+    "label": "Español"
+  },
+  {
+    "code": "F",
+    "label": "Français"
+  },
+  {
+    "code": "I",
+    "label": "Italiano"
+  },
+  {
+    "code": "T",
+    "label": "Português"
+  },
+  {
+    "code": "P",
+    "label": "Polski"
+  },
+  {
+    "code": "O",
+    "label": "Nederlands"
+  },
+  {
+    "code": "Z",
+    "label": "Svenska"
+  },
+  {
+    "code": "D",
+    "label": "Dansk"
+  },
+  {
+    "code": "N",
+    "label": "Norsk"
+  },
+  {
+    "code": "K",
+    "label": "Українська"
+  }
 ];
-
 export const BOOK_NAMES: Record<LangId, string[]> = {
-  et: [
+  "et": [
     "1. Moosese,1. Moos.,1Mo",
     "2. Moosese,2. Moos.,2Mo",
     "3. Moosese,3. Moos.,3Mo",
@@ -100,9 +154,9 @@ export const BOOK_NAMES: Record<LangId, string[]> = {
     "2. Johannese,2. Joh.,2Jo",
     "3. Johannese,3. Joh.,3Jo",
     "Juuda,Ju",
-    "Ilmutus,Ilm.,Ilm,Ilmutusraamat",
+    "Ilmutus,Ilm.,Ilm,Ilmutusraamat"
   ],
-  en: [
+  "en": [
     "Genesis,Gen,Ge,Gn",
     "Exodus,Ex,Exo,Exod",
     "Leviticus,Lev,Le,Lv",
@@ -168,9 +222,9 @@ export const BOOK_NAMES: Record<LangId, string[]> = {
     "2 John,2 Jn,2Jo",
     "3 John,3 Jn,3Jo",
     "Jude,Jud",
-    "Revelation,Rev,Re",
+    "Revelation,Rev,Re"
   ],
-  ru: [
+  "ru": [
     "Бытие,Быт",
     "Исход,Исх",
     "Левит,Лев",
@@ -236,9 +290,9 @@ export const BOOK_NAMES: Record<LangId, string[]> = {
     "2 Иоанна,2Ин",
     "3 Иоанна,3Ин",
     "Иуды,Иуд",
-    "Откровение,Откр",
+    "Откровение,Откр"
   ],
-  fi: [
+  "fi": [
     "1. Mooseksen kirja,1. Moos.,1Moos",
     "2. Mooseksen kirja,2. Moos.,2Moos",
     "3. Mooseksen kirja,3. Moos.,3Moos",
@@ -304,9 +358,9 @@ export const BOOK_NAMES: Record<LangId, string[]> = {
     "2. Johannes,2. Joh.",
     "3. Johannes,3. Joh.",
     "Juudas,Juud.",
-    "Ilmestys,Ilm.",
+    "Ilmestys,Ilm."
   ],
-  de: [
+  "de": [
     "1. Mose,1Mo",
     "2. Mose,2Mo",
     "3. Mose,3Mo",
@@ -372,9 +426,7 @@ export const BOOK_NAMES: Record<LangId, string[]> = {
     "2. Johannes,2Joh",
     "3. Johannes,3Joh",
     "Judas,Jud",
-    "Offenbarung,Offb",
-  ],
+    "Offenbarung,Offb"
+  ]
 };
-
-// Number of chapters per book (used to reject things like "Mar 99:1").
 export const CHAPTERS = [50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];

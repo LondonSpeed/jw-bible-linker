@@ -1,12 +1,13 @@
-import { Editor, Modal, Notice, Plugin, App, Setting } from "obsidian";
+import { Editor, Modal, Notice, Plugin, App, Setting, TFile } from "obsidian";
 import { EditorView } from "@codemirror/view";
-import { BookIndex, LinkSettings, autoLinkEdits, convertAppLinks, findRefs, linkAll, toMarkdown } from "./parser";
+import { BookIndex, LinkSettings, autoLinkEdits, convertAppLinks, findRefs, linkAll, toMarkdown, updateNoteLinks } from "./parser";
 import { DEFAULT_SETTINGS, JWSettingTab } from "./settings";
 
 export default class JWBibleLinker extends Plugin {
 	settings: LinkSettings = { ...DEFAULT_SETTINGS };
 	index!: BookIndex;
 	private busy = false;
+	private updatingVault = false;
 
 	async onload() {
 		await this.loadSettings();
@@ -23,6 +24,18 @@ export default class JWBibleLinker extends Plugin {
 			id: "convert-old-links",
 			name: "Convert old jwlibrary:// links to web links (selection, or whole note if nothing is selected)",
 			editorCallback: (editor) => this.convertOldLinks(editor),
+		});
+
+		this.addCommand({
+			id: "convert-old-links-vault",
+			name: "Convert old jwlibrary:// links in ALL notes",
+			callback: () => void this.convertVault(),
+		});
+
+		this.addCommand({
+			id: "update-all-jw-links",
+			name: "Update JW links and link missing references in all notes",
+			callback: () => void this.updateVaultLinks(),
 		});
 
 		this.addCommand({
@@ -60,6 +73,64 @@ export default class JWBibleLinker extends Plugin {
 				);
 			})
 		);
+	}
+
+	/** Preview changes across Markdown notes before writing them. */
+	async updateVaultLinks() {
+		if (this.updatingVault) return;
+		this.updatingVault = true;
+		const hits: TFile[] = [];
+		let converted = 0;
+		let added = 0;
+		try {
+			new Notice("Scanning notes…");
+			for (const file of this.app.vault.getMarkdownFiles()) {
+				const original = await this.app.vault.cachedRead(file);
+				const result = updateNoteLinks(original, this.index, this.settings);
+				if (result.text !== original) {
+					hits.push(file);
+					converted += result.converted;
+					added += result.added;
+				}
+			}
+			if (!hits.length) {
+				new Notice("No JW links or unlinked references need updating.");
+				this.updatingVault = false;
+				return;
+			}
+			new ConfirmModal(
+				this.app,
+				`Found ${converted} links to update and ${added} references to link in ${hits.length} notes. This changes your notes. Make a backup before continuing.`,
+				"Update notes",
+				async () => {
+					this.updatingVault = true;
+					let updated = 0;
+					let failed = 0;
+					try {
+						for (const file of hits) {
+							try {
+								await this.app.vault.process(file, (original) => {
+									const result = updateNoteLinks(original, this.index, this.settings);
+									if (result.text !== original) updated++;
+									return result.text;
+								});
+							} catch (error) {
+								failed++;
+								console.error("JW Bible Linker: could not update note", file.path, error);
+							}
+						}
+						new Notice(`Updated ${updated} notes. Failed: ${failed}.`, 8000);
+					} finally {
+						this.updatingVault = false;
+					}
+				},
+				() => { this.updatingVault = false; }
+			).open();
+		} catch (error) {
+			this.updatingVault = false;
+			console.error("JW Bible Linker: scan failed", error);
+			new Notice("Could not scan notes. No notes were changed.");
+		}
 	}
 
 	/** Watches every CodeMirror editor (notes, Canvas cards, embeds) for typed input. */
@@ -158,6 +229,43 @@ export default class JWBibleLinker extends Plugin {
 		new Notice(`Converted ${count} link${count === 1 ? "" : "s"}.`);
 	}
 
+	/** Scans every note, asks once, then rewrites the old links in all notes that have them. */
+	async convertVault() {
+		new Notice("Scanning notes…");
+		const hits: TFile[] = [];
+		let links = 0;
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			const text = await this.app.vault.cachedRead(f);
+			if (!text.includes("jwlibrary:///finder")) continue;
+			const { count } = convertAppLinks(text, this.settings);
+			if (count) {
+				hits.push(f);
+				links += count;
+			}
+		}
+		if (!hits.length) {
+			new Notice("No old jwlibrary:// links found in any note.");
+			return;
+		}
+		const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+		new ConfirmModal(
+			this.app,
+			`Found ${plural(links, "old link")} in ${plural(hits.length, "note")}. They will be rewritten as https://www.jw.org links; the visible text and each link's language stay as they are. Make a backup of your vault first if you are unsure.`,
+			"Convert",
+			async () => {
+				let done = 0;
+				for (const f of hits) {
+					await this.app.vault.process(f, (data) => {
+						const r = convertAppLinks(data, this.settings);
+						done += r.count;
+						return r.text;
+					});
+				}
+				new Notice(`Converted ${plural(done, "link")} in ${plural(hits.length, "note")}.`);
+			}
+		).open();
+	}
+
 	rebuildIndex() {
 		const s = this.settings;
 		const langs = s.recognizedLangs.length ? s.recognizedLangs : [s.priorityLang];
@@ -171,6 +279,33 @@ export default class JWBibleLinker extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+	}
+}
+
+class ConfirmModal extends Modal {
+	private confirmed = false;
+	constructor(app: App, private message: string, private button: string, private onConfirm: () => void | Promise<void>, private onCancel?: () => void) {
+		super(app);
+	}
+	onOpen() {
+		this.titleEl.setText("JW Bible Linker");
+		this.contentEl.createEl("p", { text: this.message });
+		new Setting(this.contentEl)
+			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
+			.addButton((b) =>
+				b
+					.setButtonText(this.button)
+					.setCta()
+					.onClick(() => {
+						this.confirmed = true;
+						this.close();
+						void this.onConfirm();
+					})
+			);
+	}
+	onClose() {
+		this.contentEl.empty();
+		if (!this.confirmed) this.onCancel?.();
 	}
 }
 
