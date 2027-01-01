@@ -4,7 +4,8 @@ import { JW_LOCALES, LANGUAGES, LangId } from "./books";
 import { LinkSettings } from "./parser";
 
 export const DEFAULT_SETTINGS: LinkSettings = {
-	linkType: "app",
+	linkType: "web",
+	bibleEdition: "nwtsty",
 	jwLocale: "ST",
 	customLocale: "",
 	labelStyle: "asTyped",
@@ -67,17 +68,32 @@ export class JWSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Link type")
-			.setDesc("App link opens JW Library directly (phone, Windows, Mac). Web link opens jw.org, which offers to open the app.")
+			.setDesc(
+				"Web link (recommended) has the same form as the links JW Library itself shares; the phone or computer decides whether it opens the app or jw.org. The old jwlibrary:// app link no longer opens JW Library after its latest update."
+			)
 			.addDropdown((d) =>
 				d
-					.addOption("app", "jwlibrary:// (app)")
-					.addOption("web", "https://www.jw.org (web)")
+					.addOption("web", "https://www.jw.org (web, recommended)")
+					.addOption("app", "jwlibrary:// (old app link)")
 					.setValue(s.linkType)
 					.onChange((v) => {
 						s.linkType = v as LinkSettings["linkType"];
 						save();
+						this.display();
 					})
 			);
+
+		if (s.linkType === "web") {
+			new Setting(containerEl)
+				.setName("Bible edition code")
+				.setDesc("The pub value in Bible links. nwtsty is the study edition, as JW Library shares it. Leave empty to let jw.org pick the default Bible of the language.")
+				.addText((t) =>
+					t.setPlaceholder("nwtsty").setValue(s.bibleEdition).onChange((v) => {
+						s.bibleEdition = v.trim();
+						save();
+					})
+				);
+		}
 
 		new Setting(containerEl).setName("Link text").setHeading();
 

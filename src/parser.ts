@@ -2,7 +2,8 @@ import { BOOK_NAMES, CHAPTERS } from "./books";
 import type { LangId } from "./books";
 
 export interface LinkSettings {
-	linkType: "app" | "web"; // jwlibrary:// deep link or https://www.jw.org/finder link
+	linkType: "app" | "web"; // jwlibrary:// deep link (old) or https://www.jw.org/finder link (what JW Library itself shares)
+	bibleEdition: string; // "pub" code in web Bible links, e.g. "nwtsty" (study edition); empty = leave it out
 	jwLocale: string; // wtlocale code JW Library should open the verse in
 	customLocale: string; // used when jwLocale === "custom"
 	labelStyle: "asTyped" | "full" | "short";
@@ -190,13 +191,46 @@ export function findRefs(text: string, index: BookIndex): FoundRef[] {
 
 const localeOf = (s: LinkSettings) => encodeURIComponent((s.jwLocale === "custom" ? s.customLocale : s.jwLocale).trim() || "E");
 
+/**
+ * The https link in the same shape JW Library's own "share" produces:
+ * https://www.jw.org/finder?pub=nwtsty&bible=22003003&prefer=lang&wtlocale=ST&srcid=jwlshare
+ * `bible=` stays directly after the optional `pub=` so the tail-finders below can rebuild the code part.
+ */
+function webBibleUrl(code: string, loc: string, edition: string): string {
+	const pub = edition.trim() ? `pub=${encodeURIComponent(edition.trim())}&` : "";
+	return `https://www.jw.org/finder?${pub}bible=${code}&prefer=lang&wtlocale=${loc}&srcid=jwlshare`;
+}
+
 export function buildUrl(r: { book: number; chapter: number; verse: number; endVerse?: number }, s: LinkSettings): string {
 	let code = pad(r.book, 2) + pad(r.chapter, 3) + pad(r.verse, 3);
 	if (r.endVerse) code += "-" + pad(r.book, 2) + pad(r.chapter, 3) + pad(r.endVerse, 3);
 	const loc = localeOf(s);
-	return s.linkType === "app"
-		? `jwlibrary:///finder?bible=${code}&wtlocale=${loc}`
-		: `https://www.jw.org/finder?srcid=jwlshare&wtlocale=${loc}&prefer=lang&bible=${code}`;
+	return s.linkType === "app" ? `jwlibrary:///finder?bible=${code}&wtlocale=${loc}` : webBibleUrl(code, loc, s.bibleEdition ?? "");
+}
+
+/**
+ * Rewrites old `jwlibrary:///finder?...` link targets (Bible verses and magazine issues) as https://www.jw.org/finder links.
+ * Each link keeps its own language (`wtlocale`); only the link target changes, the visible text stays.
+ */
+export function convertAppLinks(text: string, s: LinkSettings): { text: string; count: number } {
+	let count = 0;
+	const out = text.replace(/\]\(jwlibrary:\/\/\/finder\?([^)\s]*)\)/g, (whole, query: string) => {
+		const q = new URLSearchParams(query);
+		const loc = encodeURIComponent((q.get("wtlocale") ?? "").trim() || localeOf(s));
+		const bible = q.get("bible");
+		if (bible && /^\d{8}(?:-\d{8})?$/.test(bible)) {
+			count++;
+			return `](${webBibleUrl(bible, loc, s.bibleEdition ?? "")})`;
+		}
+		const pub = q.get("pub");
+		const issue = q.get("issue");
+		if (pub && issue && /^[a-z]+$/i.test(pub) && /^\d{6,8}$/.test(issue)) {
+			count++;
+			return `](https://www.jw.org/finder?srcid=jwlshare&wtlocale=${loc}&prefer=lang&pub=${pub}&issue=${issue})`;
+		}
+		return whole; // something we do not know: leave untouched
+	});
+	return { text: out, count };
 }
 
 function bookLabel(book: number, s: LinkSettings, typed: string): string {

@@ -1,6 +1,6 @@
 import { Editor, Modal, Notice, Plugin, App, Setting } from "obsidian";
 import { EditorView } from "@codemirror/view";
-import { BookIndex, LinkSettings, autoLinkEdits, findRefs, linkAll, toMarkdown } from "./parser";
+import { BookIndex, LinkSettings, autoLinkEdits, convertAppLinks, findRefs, linkAll, toMarkdown } from "./parser";
 import { DEFAULT_SETTINGS, JWSettingTab } from "./settings";
 
 export default class JWBibleLinker extends Plugin {
@@ -17,6 +17,12 @@ export default class JWBibleLinker extends Plugin {
 			id: "link-references",
 			name: "Link Bible references (selection, or whole note if nothing is selected)",
 			editorCallback: (editor) => this.linkEditor(editor),
+		});
+
+		this.addCommand({
+			id: "convert-old-links",
+			name: "Convert old jwlibrary:// links to web links (selection, or whole note if nothing is selected)",
+			editorCallback: (editor) => this.convertOldLinks(editor),
 		});
 
 		this.addCommand({
@@ -45,6 +51,12 @@ export default class JWBibleLinker extends Plugin {
 						.setTitle("Link Bible references")
 						.setIcon("book-open")
 						.onClick(() => this.linkEditor(editor))
+				);
+				menu.addItem((item) =>
+					item
+						.setTitle("Convert old jwlibrary:// links")
+						.setIcon("refresh-cw")
+						.onClick(() => this.convertOldLinks(editor))
 				);
 			})
 		);
@@ -126,6 +138,24 @@ export default class JWBibleLinker extends Plugin {
 			});
 		}
 		new Notice(`Linked ${count} Bible reference${count === 1 ? "" : "s"}.`);
+	}
+
+	convertOldLinks(editor: Editor) {
+		const hasSel = editor.somethingSelected();
+		const original = hasSel ? editor.getSelection() : editor.getValue();
+		const { text, count } = convertAppLinks(original, this.settings);
+		if (!count) {
+			new Notice("No old jwlibrary:// links found.");
+			return;
+		}
+		if (hasSel) editor.replaceSelection(text);
+		else {
+			const last = editor.lastLine();
+			editor.transaction({
+				changes: [{ from: { line: 0, ch: 0 }, to: { line: last, ch: editor.getLine(last).length }, text }],
+			});
+		}
+		new Notice(`Converted ${count} link${count === 1 ? "" : "s"}.`);
 	}
 
 	rebuildIndex() {

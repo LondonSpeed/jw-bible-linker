@@ -4,7 +4,7 @@ Use at your own risk.
 Type a Bible reference in **any supported language** (Estonian, English, Russian, Finnish, German) and turn it into a link that opens in **JW Library in the language you choose** in the settings.
 
 - `Joh 3:16`, `Apostlite teod 2:1`, `Mt 24:14-15`, `Иоанна 3:16; 5:24` -> clickable links
-- Commands: *Link Bible references* (selection or whole note), *Insert Bible reference link…*, editor right-click menu
+- Commands: *Link Bible references* (selection or whole note), *Insert Bible reference link…*, *Convert old jwlibrary:// links to web links*, editor right-click menu
 - Verse lists: `Joh 1:1,2` (one link for neighbouring verses), `Mt 1:1; 1:5; 3:1` (a link each, book remembered)
 - Works in notes and in Canvas text cards (the automatic link-while-typing is a CodeMirror extension)
 - Settings: JW Library language, app link vs jw.org link, link text style, recognised languages, custom abbreviations
@@ -27,7 +27,9 @@ Page and paragraph are not part of the link and stay as plain text next to it: `
 
 `w 24.01`, a bare `w` or `Watchtower` are never turned into links. The number is the issue code used by jw.org (for Awake! and the public Watchtower it is not always the calendar month). Page and paragraph stay plain text: `w24.01 lk 12`.
 
-Link format: `jwlibrary:///finder?bible=BBCCCVVV&wtlocale=CODE` (BB book 01-66, CCC chapter, VVV verse; ranges as `start-end`).
+Link format (default, the same form JW Library itself shares): `https://www.jw.org/finder?pub=nwtsty&bible=BBCCCVVV&prefer=lang&wtlocale=CODE&srcid=jwlshare` (BB book 01-66, CCC chapter, VVV verse; ranges as `start-end`). `pub` is the Bible edition code (setting, empty = left out).
+
+The old `jwlibrary:///finder?bible=BBCCCVVV&wtlocale=CODE` app link is still available as a setting, but no longer opens JW Library after its latest update. The command *Convert old jwlibrary:// links to web links* (also in the right-click menu) rewrites such links in the selection or the whole note; the visible link text and each link's language stay as they were.
 
 ## Develop
 ```

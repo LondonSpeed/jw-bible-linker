@@ -1,8 +1,8 @@
-import { BookIndex, linkAll, findInheritedTail } from "../src/parser";
+import { BookIndex, linkAll, findInheritedTail, findVerseTail, convertAppLinks } from "../src/parser";
 import type { LinkSettings } from "../src/parser";
 
 const base: LinkSettings = {
-	linkType: "app", jwLocale: "ST", customLocale: "", labelStyle: "asTyped", labelLang: "et",
+	linkType: "app", bibleEdition: "nwtsty", jwLocale: "ST", customLocale: "", labelStyle: "asTyped", labelLang: "et",
 	recognizedLangs: ["et", "en", "ru", "fi", "de"], priorityLang: "et", customAliases: "", autoLink: true,
 };
 const idx = new BookIndex(base.recognizedLangs, "et", "");
@@ -20,7 +20,10 @@ eq("russian", run("Иоанна 3:16"), "[Иоанна 3:16](jwlibrary:///finder
 eq("german", run("Röm 8:28"), "[Röm 8:28](jwlibrary:///finder?bible=45008028&wtlocale=ST)");
 eq("inherit ;", run("Joh 3:16; 5:24"), "[Joh 3:16](jwlibrary:///finder?bible=43003016&wtlocale=ST); [5:24](jwlibrary:///finder?bible=43005024&wtlocale=ST)");
 eq("full label en", run("Mt 6:33", { labelStyle: "full", labelLang: "en" }), "[Matthew 6:33](jwlibrary:///finder?bible=40006033&wtlocale=ST)");
-eq("web link", run("Ps 23:1", { linkType: "web", jwLocale: "E" }), "[Ps 23:1](https://www.jw.org/finder?srcid=jwlshare&wtlocale=E&prefer=lang&bible=19023001)");
+eq("web link", run("Ps 23:1", { linkType: "web", jwLocale: "E" }), "[Ps 23:1](https://www.jw.org/finder?pub=nwtsty&bible=19023001&prefer=lang&wtlocale=E&srcid=jwlshare)");
+eq("web link, shape JW Library shares", run("Ülemlaul 3:3", { linkType: "web" }), "[Ülemlaul 3:3](https://www.jw.org/finder?pub=nwtsty&bible=22003003&prefer=lang&wtlocale=ST&srcid=jwlshare)");
+eq("web link range", run("Mt 24:14-15", { linkType: "web" }), "[Mt 24:14–15](https://www.jw.org/finder?pub=nwtsty&bible=40024014-40024015&prefer=lang&wtlocale=ST&srcid=jwlshare)");
+eq("web link, no edition", run("Ps 23:1", { linkType: "web", bibleEdition: "" }), "[Ps 23:1](https://www.jw.org/finder?bible=19023001&prefer=lang&wtlocale=ST&srcid=jwlshare)");
 eq("skip existing link", run("[Joh 3:16](https://x.y) and `Joh 3:16`"), "[Joh 3:16](https://x.y) and `Joh 3:16`");
 eq("no false positive", run("Kell 10:30 algab"), "Kell 10:30 algab");
 eq("custom locale", run("Joh 1:1", { jwLocale: "custom", customLocale: "FI" }), "[Joh 1:1](jwlibrary:///finder?bible=43001001&wtlocale=FI)");
@@ -29,7 +32,26 @@ const tail = findInheritedTail("Vt [Joh 3:16](jwlibrary:///finder?bible=43003016
 eq("tail book", String(tail?.book), "43");
 eq("tail text", tail?.text ?? "", "5:24");
 eq("tail web", String(findInheritedTail("[Ps 23:1](https://www.jw.org/finder?srcid=jwlshare&wtlocale=E&prefer=lang&bible=19023001); 24:1")?.book), "19");
+eq("tail web, new shape", String(findInheritedTail("[Ülemlaul 3:3](https://www.jw.org/finder?pub=nwtsty&bible=22003003&prefer=lang&wtlocale=ST&srcid=jwlshare); 4:1")?.book), "22");
 eq("tail none", String(findInheritedTail("Joh 3:16; 5:24")), "null");
+eq(
+	"verse tail, new shape",
+	findVerseTail("[Joh 1:1](https://www.jw.org/finder?pub=nwtsty&bible=43001001&prefer=lang&wtlocale=ST&srcid=jwlshare),2")?.insert ?? "",
+	"[Joh 1:1,2](https://www.jw.org/finder?pub=nwtsty&bible=43001001-43001002&prefer=lang&wtlocale=ST&srcid=jwlshare)"
+);
+const web = { ...base, linkType: "web" as const };
+eq(
+	"convert old bible link",
+	convertAppLinks("Vt [Joh 3:16](jwlibrary:///finder?bible=43003016&wtlocale=ST) ja [Mt 24:14–15](jwlibrary:///finder?bible=40024014-40024015&wtlocale=E).", web).text,
+	"Vt [Joh 3:16](https://www.jw.org/finder?pub=nwtsty&bible=43003016&prefer=lang&wtlocale=ST&srcid=jwlshare) ja [Mt 24:14–15](https://www.jw.org/finder?pub=nwtsty&bible=40024014-40024015&prefer=lang&wtlocale=E&srcid=jwlshare)."
+);
+eq(
+	"convert old magazine link",
+	convertAppLinks("[w24.01](jwlibrary:///finder?wtlocale=ST&pub=w&issue=202401)", web).text,
+	"[w24.01](https://www.jw.org/finder?srcid=jwlshare&wtlocale=ST&prefer=lang&pub=w&issue=202401)"
+);
+eq("convert counts", String(convertAppLinks("[a](jwlibrary:///finder?bible=43003016&wtlocale=ST) [b](https://x.y)", web).count), "1");
+eq("convert leaves unknown", convertAppLinks("[a](jwlibrary:///finder?docid=123&wtlocale=ST)", web).text, "[a](jwlibrary:///finder?docid=123&wtlocale=ST)");
 const L = (b: string, c: string, v: string) => `jwlibrary:///finder?bible=${b}${c}${v}&wtlocale=ST`;
 eq("brackets", run("(Gen 1:1)"), `([Gen 1:1](${L("01","001","001")}))`);
 eq("brackets et", run("(luuka 1:1)"), `([luuka 1:1](${L("42","001","001")}))`);
